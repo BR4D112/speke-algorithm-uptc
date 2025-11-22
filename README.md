@@ -2,6 +2,14 @@
 
 Implementación del protocolo de autenticación **SPEKE (Simple Password Exponential Key Exchange)** en Python.
 
+## integrantes
+- Maria Jose Blanco Marquez
+- Laura Vanesa Fernandez Barreto
+- Mileth Yonady Martinez Rojas
+- Wilson Alexander Niño Rodriguez
+- Diego Alejandro Rubiano Buitrago
+
+
 ## Descripción
 
 SPEKE es un protocolo de intercambio de claves autenticado por contraseña que permite a dos partes (Alice y Bob) establecer una clave compartida de forma segura usando solo una contraseña común, sin necesidad de infraestructura de clave pública.
