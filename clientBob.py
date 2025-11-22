@@ -1,30 +1,67 @@
 import socket
-import secrets
-p= 32317006071311007300714876688669951960444102669715484032130345427524655138867890893197201411522913463688717960921898019494119559150490921095088152386448283120630877367300996091750197750389652106796057638384067568276792218642619756161838094338476170470581645852036305042887575891541065808607552399123930385521914333389668342420684974786564569494856176035326322058077805659331026192708460314150258592864177116725943603718461857357598351152301645904403697613233287231227125684710820209725157101726931323469678542580656697935045997268352998638215525166389647960126939249806625440700685819469589938384356951833568218188663
-p2= 0xFFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74020BBEA63B139B22514A08798E3404DDEF9519B3CD3A431B
+import json
+from speke import *
 
-def generate_private_key():
-    hex_p = hex(p)
-    print(f"Decimal representation of p2: {int(p2)}")
-    print(f"decimal of p: {p}")
-    print(f"Hexadecimal representation of p: {hex_p}")
-    print(f"length of p in bytes: {len(hex_p) // 2 - 1}")
-    print(f"length of p2 in bytes: {(p2.bit_length() + 7) // 8}")
-    private_key = secrets.token_hex(len(hex_p) // 2 - 1)
-    return int(private_key, 16)
-def main():
-    print(f"private key {generate_private_key()}")
-    print("Hello from clientBob.py")
-    client = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    server_address = ('localhost', 8080)
-    client.connect(server_address)
+class SPEKEServer:
+    def __init__(self, password):
+        self.password = password
+        self.g = derive_generator(password)
+        self.private_key = generate_private_exponent("bob")
+        self.public_value = compute_public_value(self.g, self.private_key, p)
+        
+    def compute_shared_secret(self, other_public_value):
+        shared_secret = compute_shared_key(other_public_value, self.private_key, p)
+        self.shared_key = shared_secret
+        return self.shared_key
+
+def handle_client(conn, addr, password):
+    print(f"Conexión con {addr}")
+    server = SPEKEServer(password)
+    
     try:
-        message = "Hello, Server! This is clientBob."
-        print(f"Sending: {message}")
-        client.sendall(message.encode())
-        data = client.recv(1024)
-        print(f"Received from server: {data.decode()}")
+        # Recibir valor público de Alice
+        data = conn.recv(4096)
+        alice_data = json.loads(data.decode())
+        alice_public_value = alice_data["value"]
+        
+        # Enviar valor público a Alice
+        response = {
+            "type": "public_value",
+            "value": server.public_value,
+            "client": "Bob"
+        }
+        conn.sendall(json.dumps(response).encode())
+        
+        # Calcular clave compartida
+        shared_key = server.compute_shared_secret(alice_public_value)
+        print(f"Llave K de bob (Bob): {shared_key.to_bytes((shared_key.bit_length() + 7) // 8, 'big').hex()[:16]}...")
+        
+        # Enviar la clave compartida a Alice para verificación
+        result = {
+            "status": "ready",
+            "shared_key": shared_key
+        }
+        conn.sendall(json.dumps(result).encode())
+        print(f"Clave compartida enviada a Alice para verificación")
+
+    except Exception as e:
+        print(f"Error: {e}")
     finally:
-        client.close()
+        conn.close()
+
+def main():
+    password = input("Ingresa la contraseña: ")
+    
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        HOST = socket.gethostbyname(socket.gethostname())
+        s.bind((HOST, 8080))
+        s.listen(5)
+        print(f"SPEKE Server listening on {HOST}:8080")
+        
+        while True:
+            conn, addr = s.accept()
+            handle_client(conn, addr, password)
+
 if __name__ == "__main__":
     main()
